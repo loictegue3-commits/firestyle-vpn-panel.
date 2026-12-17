@@ -78,7 +78,64 @@ function buildNav(){
   b.onclick=()=>{selectedTable=table;buildNav();loadTable(table,label);};$("nav").appendChild(b);
  });
 }
+function makeField(labelText, type, name, value=""){
+ const wrap=document.createElement("label");wrap.className="small";wrap.style.flex="1 1 180px";wrap.textContent=labelText;
+ const input=document.createElement("input");input.className="field";input.style.marginBottom="0";input.type=type;input.name=name;input.value=value;wrap.appendChild(input);return {wrap,input};
+}
+async function saveCustomer(id, payload){
+ const path="/rest/v1/customers"+(id?"?id=eq."+encodeURIComponent(id):"");
+ await api(path,session.access_token,{method:id?"PATCH":"POST",headers:{"Content-Type":"application/json","Prefer":"return=representation"},body:JSON.stringify(payload)});
+ await loadCounts();await loadTable("customers","Clients");
+ message($("appMsg"),id?"Client modifié avec succès.":"Client ajouté avec succès. Son identifiant DEMS a été généré automatiquement.","success");
+}
+async function loadCustomers(){
+ $("tableTitle").textContent="Clients";
+ $("tableHint").textContent="Ajoutez, modifiez ou supprimez les clients. L’identifiant DEMS est généré automatiquement.";
+ const area=$("tableArea");area.textContent="Chargement…";
+ try{
+  const r=await api("/rest/v1/customers?select=id,name,phone,device_id,status,created_at&order=created_at.desc&limit=100",session.access_token);
+  const rows=Array.isArray(r.data)?r.data:[];
+  const box=document.createElement("div");
+  const form=document.createElement("form");form.className="panel";form.style.marginBottom="16px";form.style.boxShadow="none";form.style.background="#f8fafc";
+  const heading=document.createElement("h3");heading.textContent="Ajouter un client";heading.style.marginTop="0";form.appendChild(heading);
+  const fields=document.createElement("div");fields.className="row";
+  const name=makeField("Nom du client *","text","name");name.input.required=true;name.input.placeholder="Nom complet";
+  const phone=makeField("Téléphone (facultatif)","tel","phone");phone.input.placeholder="Numéro de téléphone";
+  fields.append(name.wrap,phone.wrap);form.appendChild(fields);
+  const actions=document.createElement("div");actions.className="row";actions.style.marginTop="12px";
+  const submit=document.createElement("button");submit.className="btn";submit.type="submit";submit.textContent="Ajouter le client";actions.appendChild(submit);form.appendChild(actions);
+  form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{await saveCustomer(null,{name:name.input.value.trim(),phone:phone.input.value.trim()||null,status:"active"});}catch(err){message($("appMsg"),"Ajout impossible : "+err.message,"error");}finally{submit.disabled=false;}};
+  box.appendChild(form);
+  if(!rows.length){const p=document.createElement("p");p.className="muted";p.textContent="Aucun client enregistré pour le moment.";box.appendChild(p);area.replaceChildren(box);return;}
+  const wrap=document.createElement("div");wrap.className="tablewrap";
+  const table=document.createElement("table"),thead=document.createElement("thead"),head=document.createElement("tr");
+  ["Nom","Téléphone","Identifiant appareil","Statut","Créé le","Actions"].forEach(x=>{const th=document.createElement("th");th.textContent=x;head.appendChild(th);});thead.appendChild(head);table.appendChild(thead);
+  const tbody=document.createElement("tbody");
+  rows.forEach(row=>{
+   const tr=document.createElement("tr");
+   [row.name,row.phone||"—",row.device_id||"En attente",row.status,row.created_at?new Date(row.created_at).toLocaleString():"—"].forEach(value=>{const td=document.createElement("td");td.textContent=value;tr.appendChild(td);});
+   const td=document.createElement("td");td.style.whiteSpace="normal";
+   const edit=document.createElement("button");edit.className="btn secondary small";edit.textContent="Modifier";
+   edit.onclick=async()=>{
+    const newName=prompt("Nom du client :",row.name);if(newName===null)return;
+    if(!newName.trim()){alert("Le nom est obligatoire.");return;}
+    const newPhone=prompt("Téléphone :",row.phone||"");if(newPhone===null)return;
+    const newStatus=prompt("Statut (active ou inactive) :",row.status||"active");if(newStatus===null)return;
+    if(!["active","inactive"].includes(newStatus.trim().toLowerCase())){alert("Choisis active ou inactive.");return;}
+    try{await saveCustomer(row.id,{name:newName.trim(),phone:newPhone.trim()||null,status:newStatus.trim().toLowerCase()});}
+    catch(err){message($("appMsg"),"Modification impossible : "+err.message,"error");}
+   };
+   const del=document.createElement("button");del.className="btn small";del.style.background="#fee2e2";del.style.color="#991b1b";del.style.marginLeft="6px";del.textContent="Supprimer";
+   del.onclick=async()=>{if(!confirm("Supprimer définitivement le client "+row.name+" ?"))return;try{await api("/rest/v1/customers?id=eq."+encodeURIComponent(row.id),session.access_token,{method:"DELETE"});await loadCounts();await loadTable("customers","Clients");message($("appMsg"),"Client supprimé.","success");}catch(err){message($("appMsg"),"Suppression impossible : "+err.message,"error");}};
+   td.append(edit,del);tr.appendChild(td);tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);wrap.appendChild(table);box.appendChild(wrap);
+  const hint=document.createElement("p");hint.className="muted small";hint.textContent=rows.length+" client(s) affiché(s), maximum 100.";box.appendChild(hint);
+  area.replaceChildren(box);
+ }catch(e){area.textContent=e.message;}
+}
 async function loadTable(table,label){
+ if(table==="customers"){await loadCustomers();return;}
  $("tableTitle").textContent=label;$("tableHint").textContent="Consultation des données — accès administrateur.";
  $("tableArea").textContent="Chargement…";
  try{
