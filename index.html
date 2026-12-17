@@ -3,29 +3,111 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101827">
-<title>FIRESTYLE VPN — Panel</title>
+<title>FIRESTYLE VPN — Administration</title>
 <style>
-:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#172033;background:#f3f5f9}*{box-sizing:border-box}body{margin:0}.top{background:#101827;color:white;padding:22px max(20px,calc((100% - 1120px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-weight:850;letter-spacing:.08em}.brand span{color:#f59e0b}.tag{font-size:12px;color:#cbd5e1}main{max-width:1120px;margin:32px auto;padding:0 18px}h1{font-size:clamp(26px,4vw,36px);margin:0 0 8px}.muted{color:#64748b;line-height:1.55}.notice{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:14px 16px;border-radius:12px;margin:20px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:16px}.card,.item{background:white;border:1px solid #e5eaf1;border-radius:15px;padding:19px;box-shadow:0 4px 16px #0f172a08}.label{font-size:13px;color:#64748b}.value{font-size:28px;font-weight:750;margin-top:8px}.section{margin-top:25px}.section h2{font-size:19px}.items{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px}.item b{display:block;margin-bottom:5px}footer{text-align:center;color:#94a3b8;font-size:12px;padding:30px}
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#172033;background:#f3f5f9}*{box-sizing:border-box}body{margin:0}.top{background:#101827;color:white;padding:18px max(18px,calc((100% - 1180px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-weight:850;letter-spacing:.08em}.brand span{color:#f59e0b}.tag{font-size:12px;color:#cbd5e1}main{max-width:1180px;margin:28px auto;padding:0 18px}h1{font-size:clamp(25px,4vw,34px);margin:0 0 7px}.muted{color:#64748b;line-height:1.5}.panel{background:#fff;border:1px solid #e5eaf1;border-radius:15px;padding:20px;box-shadow:0 4px 16px #0f172a08}.login{max-width:440px;margin:55px auto}.field{display:block;width:100%;padding:12px 13px;border:1px solid #cbd5e1;border-radius:9px;margin:7px 0 15px;font:inherit}.btn{border:0;border-radius:9px;padding:11px 16px;background:#f59e0b;color:#111827;font-weight:750;cursor:pointer}.btn:disabled{opacity:.6;cursor:wait}.btn.secondary{background:#e2e8f0}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.hidden{display:none!important}.notice{padding:12px 14px;border-radius:10px;margin:14px 0;background:#eff6ff;color:#1e40af}.error{background:#fef2f2;color:#991b1b}.success{background:#ecfdf5;color:#065f46}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:22px 0}.metric{background:#fff;border:1px solid #e5eaf1;border-radius:13px;padding:17px}.label{font-size:13px;color:#64748b}.value{font-size:27px;font-weight:800;margin-top:5px}.layout{display:grid;grid-template-columns:230px 1fr;gap:18px}.nav{display:grid;gap:7px;align-content:start}.nav button{text-align:left;background:#fff;border:1px solid #e5eaf1;border-radius:9px;padding:11px;cursor:pointer;font:inherit}.nav button.active{background:#101827;color:white}.content{min-width:0}.tablewrap{overflow:auto;margin-top:15px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e5eaf1;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}th{background:#f8fafc}.small{font-size:12px}footer{text-align:center;color:#94a3b8;font-size:12px;padding:28px}@media(max-width:720px){.layout{grid-template-columns:1fr}.nav{grid-template-columns:repeat(2,minmax(0,1fr))}.top{align-items:flex-start;flex-direction:column}}
 </style>
 </head>
 <body>
 <header class="top"><div class="brand">FIRESTYLE <span>VPN</span></div><div class="tag">PORTAIL D’ADMINISTRATION</div></header>
 <main>
-<h1>Bienvenue sur FIRESTYLE VPN</h1><div class="muted">Votre espace de gestion des clients, revendeurs et abonnements.</div>
-<div class="notice"><b>Configuration en cours :</b> cette première page est une interface de départ. La connexion administrateur et les données réelles seront activées après la configuration sécurisée de Supabase.</div>
-<section class="grid" aria-label="Indicateurs">
-<div class="card"><div class="label">Clients</div><div class="value">—</div><div class="muted">À connecter</div></div>
-<div class="card"><div class="label">Revendeurs</div><div class="value">—</div><div class="muted">À connecter</div></div>
-<div class="card"><div class="label">Abonnements actifs</div><div class="value">—</div><div class="muted">À connecter</div></div>
-<div class="card"><div class="label">Codes disponibles</div><div class="value">—</div><div class="muted">À connecter</div></div>
+<section id="loginBox" class="panel login">
+<h1>Connexion administrateur</h1><p class="muted">Connectez-vous avec le compte administrateur créé dans Supabase.</p>
+<form id="loginForm">
+<label for="email">Adresse e-mail</label><input class="field" id="email" type="email" autocomplete="username" required>
+<label for="password">Mot de passe</label><input class="field" id="password" type="password" autocomplete="current-password" required>
+<button class="btn" id="loginBtn" type="submit">Se connecter</button>
+</form><div id="loginMsg" class="notice hidden" role="status"></div>
 </section>
-<section class="section"><h2>Modules d’administration</h2><div class="items">
-<div class="item"><b>Gestion des clients</b><span class="muted">Consulter et gérer les comptes clients.</span></div>
-<div class="item"><b>Gestion des revendeurs</b><span class="muted">Gérer les revendeurs et leurs crédits.</span></div>
-<div class="item"><b>Forfaits et abonnements</b><span class="muted">Configurer les offres et les durées.</span></div>
-<div class="item"><b>Codes d’activation</b><span class="muted">Génération et suivi des codes.</span></div>
-<div class="item"><b>Serveurs VPN</b><span class="muted">Gestion des serveurs et connexions.</span></div>
-<div class="item"><b>Historique</b><span class="muted">Suivi des opérations.</span></div>
-</div></section>
+<section id="appBox" class="hidden">
+<div class="row" style="justify-content:space-between"><div><h1>Tableau de bord</h1><div id="welcome" class="muted">FIRESTYLE VPN — Administration</div></div><button id="logoutBtn" class="btn secondary">Déconnexion</button></div>
+<div id="appMsg" class="notice hidden" role="status"></div>
+<div class="grid">
+<div class="metric"><div class="label">Clients</div><div class="value" id="count-customers">—</div></div>
+<div class="metric"><div class="label">Revendeurs</div><div class="value" id="count-resellers">—</div></div>
+<div class="metric"><div class="label">Abonnements</div><div class="value" id="count-subscriptions">—</div></div>
+<div class="metric"><div class="label">Codes d’activation</div><div class="value" id="count-activation_codes">—</div></div>
+</div>
+<div class="layout"><aside class="nav" id="nav"></aside><section class="panel content"><div class="row" style="justify-content:space-between"><div><h2 id="tableTitle" style="margin:0">Aperçu</h2><p id="tableHint" class="muted small">Choisissez un module pour consulter ses données.</p></div><button id="refreshBtn" class="btn secondary">Actualiser</button></div><div id="tableArea" class="tablewrap"><p class="muted">Les données s’afficheront ici après la sélection d’un module.</p></div></section></div>
+</section>
 </main><footer>© FIRESTYLE VPN — Administration</footer>
+<script>
+const SUPABASE_URL = "https://eiybltduxbyflkezquha.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_benOvMsxv_NDzLuBZBl_Xg_NsU53iN5";
+const TABLES = [
+ ["customers","Clients"],["resellers","Revendeurs"],["plans","Forfaits"],
+ ["subscriptions","Abonnements"],["activation_codes","Codes d’activation"],
+ ["credit_transactions","Transactions de crédits"],["vpn_servers","Serveurs VPN"],
+ ["connection_logs","Historique des connexions"],["profiles","Profils"]
+];
+const HIDDEN_FIELDS = /password|secret|private|token|key|config|credential/i;
+let session = null, selectedTable = "customers";
+const $ = id => document.getElementById(id);
+function message(el,text,type=""){el.textContent=text;el.className="notice "+type;}
+function headers(token){return {"apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+token};}
+async function api(path,token,options={}) {
+ const res=await fetch(SUPABASE_URL+path,{...options,headers:{...headers(token),...(options.headers||{})}});
+ const raw=await res.text(); let data=null; try{data=raw?JSON.parse(raw):null}catch{}
+ if(!res.ok) throw new Error(data?.msg||data?.message||data?.hint||data?.details||"Erreur Supabase ("+res.status+")");
+ return {data,res};
+}
+async function login(email,password){
+ const r=await api("/auth/v1/token?grant_type=password",SUPABASE_ANON_KEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});
+ return r.data;
+}
+async function verifyAdmin(s){
+ const r=await api("/rest/v1/profiles?id=eq."+encodeURIComponent(s.user.id)+"&select=full_name,role",s.access_token);
+ const profile=Array.isArray(r.data)?r.data[0]:null;
+ if(!profile||profile.role!=="admin") throw new Error("Ce compte n’a pas le rôle admin dans la table profiles.");
+ return profile;
+}
+async function countRows(table){
+ const res=await fetch(SUPABASE_URL+"/rest/v1/"+table+"?select=*",{method:"HEAD",headers:{...headers(session.access_token),"Prefer":"count=exact","Range":"0-0"}});
+ if(!res.ok) return "—";
+ const range=res.headers.get("content-range"); return range&&range.includes("/")?range.split("/")[1]:"0";
+}
+async function loadCounts(){
+ for(const table of ["customers","resellers","subscriptions","activation_codes"]){
+  $( "count-"+table).textContent=await countRows(table);
+ }
+}
+function buildNav(){
+ $("nav").innerHTML="";
+ TABLES.forEach(([table,label])=>{
+  const b=document.createElement("button");b.textContent=label;b.className=table===selectedTable?"active":"";
+  b.onclick=()=>{selectedTable=table;buildNav();loadTable(table,label);};$("nav").appendChild(b);
+ });
+}
+async function loadTable(table,label){
+ $("tableTitle").textContent=label;$("tableHint").textContent="Consultation des données — accès administrateur.";
+ $("tableArea").textContent="Chargement…";
+ try{
+  const r=await api("/rest/v1/"+table+"?select=*&limit=100",session.access_token);
+  const rows=Array.isArray(r.data)?r.data:[];
+  if(!rows.length){$("tableArea").textContent="Aucune donnée à afficher pour le moment.";return;}
+  const cols=[...new Set(rows.flatMap(row=>Object.keys(row)))].filter(c=>!HIDDEN_FIELDS.test(c));
+  const tableEl=document.createElement("table"),thead=document.createElement("thead"),tr=document.createElement("tr");
+  cols.forEach(c=>{const th=document.createElement("th");th.textContent=c;tr.appendChild(th);});thead.appendChild(tr);tableEl.appendChild(thead);
+  const tbody=document.createElement("tbody");
+  rows.forEach(row=>{const line=document.createElement("tr");cols.forEach(c=>{const td=document.createElement("td");let v=row[c];td.textContent=v===null?"—":typeof v==="object"?JSON.stringify(v):String(v);line.appendChild(td);});tbody.appendChild(line);});
+  tableEl.appendChild(tbody);$("tableArea").replaceChildren(tableEl);
+  $("tableHint").textContent=rows.length+" ligne(s) affichée(s), maximum 100.";
+ }catch(e){$("tableArea").textContent=e.message;}
+}
+function showApp(profile){
+ $("loginBox").classList.add("hidden");$("appBox").classList.remove("hidden");
+ $("welcome").textContent="Connecté"+(profile.full_name?" : "+profile.full_name:"")+" — Administrateur";
+ buildNav();loadCounts();loadTable(selectedTable,"Clients");
+}
+$("loginForm").addEventListener("submit",async e=>{
+ e.preventDefault();$("loginBtn").disabled=true;message($("loginMsg"),"Connexion en cours…");
+ try{
+  const s=await login($("email").value.trim(),$("password").value);
+  const p=await verifyAdmin(s);session=s;showApp(p);$("loginMsg").classList.add("hidden");
+ }catch(err){message($("loginMsg"),err.message,"error");}
+ finally{$("loginBtn").disabled=false;}
+});
+$("logoutBtn").onclick=()=>{session=null;$("appBox").classList.add("hidden");$("loginBox").classList.remove("hidden");$("password").value="";};
+$("refreshBtn").onclick=()=>{loadCounts();const item=TABLES.find(x=>x[0]===selectedTable);loadTable(selectedTable,item?item[1]:"Données");};
+</script>
 </body></html>
