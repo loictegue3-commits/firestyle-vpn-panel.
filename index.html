@@ -134,8 +134,64 @@ async function loadCustomers(){
   area.replaceChildren(box);
  }catch(e){area.textContent=e.message;}
 }
+async function saveReseller(id,payload){
+ const path="/rest/v1/resellers"+(id?"?id=eq."+encodeURIComponent(id):"");
+ await api(path,session.access_token,{method:id?"PATCH":"POST",headers:{"Content-Type":"application/json","Prefer":"return=representation"},body:JSON.stringify(payload)});
+ await loadCounts();await loadTable("resellers","Revendeurs");
+ message($("appMsg"),id?"Revendeur modifié avec succès.":"Revendeur créé avec succès.","success");
+}
+async function loadResellers(){
+ $("tableTitle").textContent="Revendeurs";
+ $("tableHint").textContent="Créez des revendeurs et gérez leurs crédits, coordonnées et statut.";
+ const area=$("tableArea");area.textContent="Chargement…";
+ try{
+  const r=await api("/rest/v1/resellers?select=id,name,phone,credit,status,created_at&order=created_at.desc&limit=100",session.access_token);
+  const rows=Array.isArray(r.data)?r.data:[];
+  const box=document.createElement("div");
+  const form=document.createElement("form");form.className="panel";form.style.marginBottom="16px";form.style.boxShadow="none";form.style.background="#f8fafc";
+  const heading=document.createElement("h3");heading.textContent="Créer un revendeur";heading.style.marginTop="0";form.appendChild(heading);
+  const fields=document.createElement("div");fields.className="row";
+  const name=makeField("Nom du revendeur *","text","name");name.input.required=true;name.input.placeholder="Nom complet";
+  const phone=makeField("Téléphone (facultatif)","tel","phone");phone.input.placeholder="Numéro de téléphone";
+  const credit=makeField("Crédit initial","number","credit","0");credit.input.min="0";credit.input.step="1";
+  fields.append(name.wrap,phone.wrap,credit.wrap);form.appendChild(fields);
+  const actions=document.createElement("div");actions.className="row";actions.style.marginTop="12px";
+  const submit=document.createElement("button");submit.className="btn";submit.type="submit";submit.textContent="Créer le revendeur";actions.appendChild(submit);form.appendChild(actions);
+  form.onsubmit=async e=>{e.preventDefault();const n=Number(credit.input.value);if(!Number.isInteger(n)||n<0){alert("Le crédit doit être un nombre entier positif ou nul.");return;}submit.disabled=true;try{await saveReseller(null,{name:name.input.value.trim(),phone:phone.input.value.trim()||null,credit:n,status:"active"});}catch(err){message($("appMsg"),"Création impossible : "+err.message,"error");}finally{submit.disabled=false;}};
+  box.appendChild(form);
+  if(!rows.length){const p=document.createElement("p");p.className="muted";p.textContent="Aucun revendeur enregistré pour le moment.";box.appendChild(p);area.replaceChildren(box);return;}
+  const wrap=document.createElement("div");wrap.className="tablewrap";
+  const table=document.createElement("table"),thead=document.createElement("thead"),head=document.createElement("tr");
+  ["Nom","Téléphone","Crédit","Statut","Créé le","Actions"].forEach(x=>{const th=document.createElement("th");th.textContent=x;head.appendChild(th);});thead.appendChild(head);table.appendChild(thead);
+  const tbody=document.createElement("tbody");
+  rows.forEach(row=>{
+   const tr=document.createElement("tr");
+   [row.name,row.phone||"—",String(row.credit),row.status,row.created_at?new Date(row.created_at).toLocaleString():"—"].forEach(value=>{const td=document.createElement("td");td.textContent=value;tr.appendChild(td);});
+   const td=document.createElement("td");td.style.whiteSpace="normal";
+   const edit=document.createElement("button");edit.className="btn secondary small";edit.textContent="Modifier";
+   edit.onclick=async()=>{
+    const newName=prompt("Nom du revendeur :",row.name);if(newName===null)return;
+    if(!newName.trim()){alert("Le nom est obligatoire.");return;}
+    const newPhone=prompt("Téléphone :",row.phone||"");if(newPhone===null)return;
+    const newCredit=prompt("Crédit actuel (nombre entier positif ou nul) :",String(row.credit));if(newCredit===null)return;
+    const creditValue=Number(newCredit);if(!Number.isInteger(creditValue)||creditValue<0){alert("Le crédit doit être un nombre entier positif ou nul.");return;}
+    const newStatus=prompt("Statut (active ou inactive) :",row.status||"active");if(newStatus===null)return;
+    if(!["active","inactive"].includes(newStatus.trim().toLowerCase())){alert("Choisis active ou inactive.");return;}
+    try{await saveReseller(row.id,{name:newName.trim(),phone:newPhone.trim()||null,credit:creditValue,status:newStatus.trim().toLowerCase()});}
+    catch(err){message($("appMsg"),"Modification impossible : "+err.message,"error");}
+   };
+   const del=document.createElement("button");del.className="btn small";del.style.background="#fee2e2";del.style.color="#991b1b";del.style.marginLeft="6px";del.textContent="Supprimer";
+   del.onclick=async()=>{if(!confirm("Supprimer définitivement le revendeur "+row.name+" ?"))return;try{await api("/rest/v1/resellers?id=eq."+encodeURIComponent(row.id),session.access_token,{method:"DELETE"});await loadCounts();await loadTable("resellers","Revendeurs");message($("appMsg"),"Revendeur supprimé.","success");}catch(err){message($("appMsg"),"Suppression impossible : "+err.message,"error");}};
+   td.append(edit,del);tr.appendChild(td);tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);wrap.appendChild(table);box.appendChild(wrap);
+  const hint=document.createElement("p");hint.className="muted small";hint.textContent=rows.length+" revendeur(s) affiché(s), maximum 100.";box.appendChild(hint);
+  area.replaceChildren(box);
+ }catch(e){area.textContent=e.message;}
+}
 async function loadTable(table,label){
  if(table==="customers"){await loadCustomers();return;}
+ if(table==="resellers"){await loadResellers();return;}
  $("tableTitle").textContent=label;$("tableHint").textContent="Consultation des données — accès administrateur.";
  $("tableArea").textContent="Chargement…";
  try{
