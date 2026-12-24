@@ -257,10 +257,97 @@ async function loadPlans(){
   area.replaceChildren(box);
  }catch(e){area.textContent="Impossible de charger les forfaits : "+e.message;}
 }
+
+async function sha256Hex(value){
+ const bytes=new TextEncoder().encode(value);
+ const digest=await crypto.subtle.digest("SHA-256",bytes);
+ return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+function makeActivationCode(){
+ const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+ const bytes=crypto.getRandomValues(new Uint8Array(12));
+ const parts=[0,4,8].map(start=>Array.from(bytes.slice(start,start+4),b=>chars[b%chars.length]).join(""));
+ return "FS-"+parts.join("-");
+}
+async function loadActivationCodes(){
+ $("tableTitle").textContent="Codes d’activation";
+ $("tableHint").textContent="Générez des codes à usage unique. Seul l’administrateur peut les créer.";
+ const area=$("tableArea");area.textContent="Chargement…";
+ try{
+  const [pr,rr,cr]=await Promise.all([
+   api("/rest/v1/plans?select=id,name,data_limit_gb,duration_days,status&status=eq.active&order=data_limit_gb.asc",session.access_token),
+   api("/rest/v1/resellers?select=id,name,status&status=eq.active&order=name.asc",session.access_token),
+   api("/rest/v1/activation_codes?select=id,plan_id,reseller_id,status,expires_at,used_at,created_at&order=created_at.desc&limit=100",session.access_token)
+  ]);
+  const plans=Array.isArray(pr.data)?pr.data:[],resellers=Array.isArray(rr.data)?rr.data:[],rows=Array.isArray(cr.data)?cr.data:[];
+  const box=document.createElement("div");
+  const form=document.createElement("form");form.className="panel";form.style.marginBottom="16px";form.style.boxShadow="none";form.style.background="#f8fafc";
+  const heading=document.createElement("h3");heading.textContent="Générer des codes";heading.style.marginTop="0";form.appendChild(heading);
+  const fields=document.createElement("div");fields.className="row";
+  const planWrap=document.createElement("label");planWrap.className="small";planWrap.style.flex="1 1 220px";planWrap.textContent="Forfait à associer *";
+  const planSel=document.createElement("select");planSel.className="field";planSel.required=true;planSel.name="plan_id";
+  const p0=document.createElement("option");p0.value="";p0.textContent="Choisir un forfait actif";planSel.appendChild(p0);
+  plans.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.name+" — "+p.data_limit_gb+" Go / "+p.duration_days+" jour(s)";planSel.appendChild(o);});planWrap.appendChild(planSel);
+  const resellerWrap=document.createElement("label");resellerWrap.className="small";resellerWrap.style.flex="1 1 200px";resellerWrap.textContent="Attribuer à un revendeur (facultatif)";
+  const resellerSel=document.createElement("select");resellerSel.className="field";resellerSel.name="reseller_id";
+  const r0=document.createElement("option");r0.value="";r0.textContent="Garder pour l’administration";resellerSel.appendChild(r0);
+  resellers.forEach(r=>{const o=document.createElement("option");o.value=r.id;o.textContent=r.name;resellerSel.appendChild(o);});resellerWrap.appendChild(resellerSel);
+  const qty=makeField("Nombre de codes (1 à 100) *","number","quantity","1");qty.input.required=true;qty.input.min="1";qty.input.max="100";qty.input.step="1";
+  const expiry=makeField("Expiration (facultatif)","datetime-local","expires_at","");
+  fields.append(planWrap,resellerWrap,qty.wrap,expiry.wrap);form.appendChild(fields);
+  const actions=document.createElement("div");actions.className="row";actions.style.marginTop="12px";
+  const submit=document.createElement("button");submit.className="btn";submit.type="submit";submit.textContent="Générer les codes";actions.appendChild(submit);form.appendChild(actions);
+  const resultBox=document.createElement("div");resultBox.className="notice hidden";
+  form.onsubmit=async e=>{
+   e.preventDefault();
+   const n=Number(qty.input.value);
+   if(!plans.some(p=>p.id===planSel.value)){alert("Choisis un forfait actif.");return;}
+   if(!Number.isInteger(n)||n<1||n>100){alert("Le nombre doit être compris entre 1 et 100.");return;}
+   if(expiry.input.value&&new Date(expiry.input.value)<=new Date()){alert("La date d’expiration doit être dans le futur.");return;}
+   submit.disabled=true;submit.textContent="Génération…";
+   try{
+    const generated=[],records=[];
+    for(let i=0;i<n;i++){
+     const code=makeActivationCode();generated.push(code);
+     records.push({code_hash:await sha256Hex(code),plan_id:planSel.value,reseller_id:resellerSel.value||null,status:"unused",expires_at:expiry.input.value?new Date(expiry.input.value).toISOString():null});
+    }
+    await api("/rest/v1/activation_codes",session.access_token,{method:"POST",headers:{"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify(records)});
+    resultBox.className="notice success";resultBox.replaceChildren();
+    const title=document.createElement("strong");title.textContent="Codes générés avec succès. Copie-les maintenant : ils ne sont pas conservés en clair dans la base.";resultBox.appendChild(title);
+    const areaCodes=document.createElement("textarea");areaCodes.className="field";areaCodes.rows=Math.min(12,generated.length);areaCodes.readOnly=true;areaCodes.value=generated.join("\n");areaCodes.style.marginTop="10px";resultBox.appendChild(areaCodes);
+    const copy=document.createElement("button");copy.type="button";copy.className="btn secondary";copy.textContent="Copier les codes";
+    copy.onclick=async()=>{try{await navigator.clipboard.writeText(areaCodes.value);copy.textContent="Copié !";}catch{areaCodes.select();document.execCommand("copy");copy.textContent="Copié !";}};resultBox.appendChild(copy);
+    form.appendChild(resultBox);await loadCounts();await loadActivationCodes();
+    const info=document.createElement("div");info.className="notice success";info.textContent="Les codes ont été enregistrés. Pour les consulter, utilise la liste ci-dessous. Le texte en clair ne pourra plus être récupéré après avoir quitté cette page.";area.prepend(info);
+   }catch(err){message($("appMsg"),"Génération impossible : "+err.message,"error");}
+   finally{submit.disabled=false;submit.textContent="Générer les codes";}
+  };
+  box.appendChild(form);
+  if(!plans.length){const p=document.createElement("p");p.className="notice";p.textContent="Aucun forfait actif disponible. Crée ou active d’abord un forfait dans le module Forfaits.";box.appendChild(p);}
+  if(!rows.length){const p=document.createElement("p");p.className="muted";p.textContent="Aucun code d’activation enregistré pour le moment.";box.appendChild(p);area.replaceChildren(box);return;}
+  const planNames=new Map(plans.map(p=>[p.id,p.name]));const resellerNames=new Map(resellers.map(r=>[r.id,r.name]));
+  const wrap=document.createElement("div");wrap.className="tablewrap";
+  const tableEl=document.createElement("table"),thead=document.createElement("thead"),head=document.createElement("tr");
+  ["Forfait","Revendeur","Statut","Expiration","Utilisé le","Créé le","Action"].forEach(x=>{const th=document.createElement("th");th.textContent=x;head.appendChild(th);});thead.appendChild(head);tableEl.appendChild(thead);
+  const tbody=document.createElement("tbody");
+  rows.forEach(row=>{
+   const tr=document.createElement("tr");
+   [planNames.get(row.plan_id)||"Forfait associé",row.reseller_id?(resellerNames.get(row.reseller_id)||"Revendeur"): "Administration",row.status,row.expires_at?new Date(row.expires_at).toLocaleString():"Aucune",row.used_at?new Date(row.used_at).toLocaleString():"—",row.created_at?new Date(row.created_at).toLocaleString():"—"].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td);});
+   const td=document.createElement("td");
+   if(row.status==="unused"){const cancel=document.createElement("button");cancel.className="btn small";cancel.style.background="#fee2e2";cancel.style.color="#991b1b";cancel.textContent="Annuler";cancel.onclick=async()=>{if(!confirm("Annuler ce code ? Cette action est définitive."))return;try{await api("/rest/v1/activation_codes?id=eq."+encodeURIComponent(row.id),session.access_token,{method:"PATCH",headers:{"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({status:"cancelled"})});await loadCounts();await loadActivationCodes();message($("appMsg"),"Code annulé.","success");}catch(err){message($("appMsg"),"Annulation impossible : "+err.message,"error");}};td.appendChild(cancel);}else{td.textContent="—";}
+   tr.appendChild(td);tbody.appendChild(tr);
+  });
+  tableEl.appendChild(tbody);wrap.appendChild(tableEl);box.appendChild(wrap);
+  const hint=document.createElement("p");hint.className="muted small";hint.textContent=rows.length+" code(s) affiché(s), maximum 100. Les codes déjà générés ne sont jamais réaffichés en clair.";box.appendChild(hint);
+  area.replaceChildren(box);
+ }catch(e){area.textContent="Impossible de charger les codes : "+e.message;}
+}
+
 async function loadTable(table,label){
  if(table==="customers"){await loadCustomers();return;}
  if(table==="resellers"){await loadResellers();return;}
  if(table==="plans"){await loadPlans();return;}
+ if(table==="activation_codes"){await loadActivationCodes();return;}
  $("tableTitle").textContent=label;$("tableHint").textContent="Consultation des données — accès administrateur.";
  $("tableArea").textContent="Chargement…";
  try{
