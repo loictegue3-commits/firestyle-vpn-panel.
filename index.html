@@ -189,9 +189,78 @@ async function loadResellers(){
   area.replaceChildren(box);
  }catch(e){area.textContent=e.message;}
 }
+async function savePlan(id,payload){
+ const path="/rest/v1/plans"+(id?"?id=eq."+encodeURIComponent(id):"");
+ await api(path,session.access_token,{method:id?"PATCH":"POST",headers:{"Content-Type":"application/json","Prefer":"return=representation"},body:JSON.stringify(payload)});
+ await loadTable("plans","Forfaits");
+ message($("appMsg"),id?"Forfait modifié avec succès.":"Forfait créé avec succès.","success");
+}
+async function loadPlans(){
+ $("tableTitle").textContent="Forfaits";
+ $("tableHint").textContent="Créez et gérez les forfaits FIRESTYLE VPN. Seul l’administrateur peut modifier les forfaits.";
+ const area=$("tableArea");area.textContent="Chargement…";
+ try{
+  const r=await api("/rest/v1/plans?select=id,name,price_fcfa,duration_days,data_limit_gb,device_limit,status,description,created_at,updated_at&order=data_limit_gb.asc&limit=200",session.access_token);
+  const rows=Array.isArray(r.data)?r.data:[];
+  const box=document.createElement("div");
+  const form=document.createElement("form");form.className="panel";form.style.marginBottom="16px";form.style.boxShadow="none";form.style.background="#f8fafc";
+  const heading=document.createElement("h3");heading.textContent="Ajouter un forfait";heading.style.marginTop="0";form.appendChild(heading);
+  const fields=document.createElement("div");fields.className="row";
+  const name=makeField("Nom du forfait *","text","name");name.input.required=true;name.input.placeholder="Ex. FIRESTYLE 5 Go";
+  const price=makeField("Prix (FCFA) *","number","price_fcfa","0");price.input.required=true;price.input.min="0";price.input.step="1";
+  const duration=makeField("Durée (jours) *","number","duration_days","3");duration.input.required=true;duration.input.min="1";duration.input.step="1";
+  const data=makeField("Volume (Go) *","number","data_limit_gb","5");data.input.required=true;data.input.min="0.1";data.input.step="0.1";
+  const devices=makeField("Nombre d’appareils *","number","device_limit","1");devices.input.required=true;devices.input.min="1";devices.input.step="1";
+  const desc=makeField("Description (facultatif)","text","description","");
+  fields.append(name.wrap,price.wrap,duration.wrap,data.wrap,devices.wrap,desc.wrap);form.appendChild(fields);
+  const actions=document.createElement("div");actions.className="row";actions.style.marginTop="12px";
+  const submit=document.createElement("button");submit.className="btn";submit.type="submit";submit.textContent="Créer le forfait";actions.appendChild(submit);form.appendChild(actions);
+  form.onsubmit=async e=>{
+   e.preventDefault();
+   const p=Number(price.input.value),d=Number(duration.input.value),g=Number(data.input.value),v=Number(devices.input.value);
+   if(!Number.isInteger(p)||p<0||!Number.isInteger(d)||d<1||!Number.isFinite(g)||g<=0||!Number.isInteger(v)||v<1){alert("Vérifie le prix, la durée, le volume et le nombre d’appareils.");return;}
+   submit.disabled=true;
+   try{await savePlan(null,{name:name.input.value.trim(),price_fcfa:p,duration_days:d,data_limit_gb:g,device_limit:v,status:"active",description:desc.input.value.trim()||null});}
+   catch(err){message($("appMsg"),"Création impossible : "+err.message,"error");}
+   finally{submit.disabled=false;}
+  };
+  box.appendChild(form);
+  if(!rows.length){const p=document.createElement("p");p.className="muted";p.textContent="Aucun forfait enregistré. Utilise le formulaire ci-dessus pour créer le premier.";box.appendChild(p);area.replaceChildren(box);return;}
+  const wrap=document.createElement("div");wrap.className="tablewrap";
+  const table=document.createElement("table"),thead=document.createElement("thead"),head=document.createElement("tr");
+  ["Forfait","Prix (FCFA)","Durée","Volume","Appareils","Statut","Description","Actions"].forEach(x=>{const th=document.createElement("th");th.textContent=x;head.appendChild(th);});thead.appendChild(head);table.appendChild(thead);
+  const tbody=document.createElement("tbody");
+  rows.forEach(row=>{
+   const tr=document.createElement("tr");
+   [row.name,row.price_fcfa+" F",row.duration_days+" jour(s)",row.data_limit_gb+" Go",row.device_limit,row.status,row.description||"—"].forEach(value=>{const td=document.createElement("td");td.textContent=value??"—";tr.appendChild(td);});
+   const td=document.createElement("td");td.style.whiteSpace="normal";
+   const edit=document.createElement("button");edit.className="btn secondary small";edit.textContent="Modifier";
+   edit.onclick=async()=>{
+    const n=prompt("Nom du forfait :",row.name);if(n===null)return;
+    const p=prompt("Prix en FCFA :",String(row.price_fcfa));if(p===null)return;
+    const d=prompt("Durée en jours :",String(row.duration_days));if(d===null)return;
+    const g=prompt("Volume en Go :",String(row.data_limit_gb));if(g===null)return;
+    const v=prompt("Nombre d’appareils :",String(row.device_limit));if(v===null)return;
+    const description=prompt("Description :",row.description||"");if(description===null)return;
+    const status=prompt("Statut (active ou inactive) :",row.status||"active");if(status===null)return;
+    const pv=Number(p),dv=Number(d),gv=Number(g),vv=Number(v);
+    if(!n.trim()||!Number.isInteger(pv)||pv<0||!Number.isInteger(dv)||dv<1||!Number.isFinite(gv)||gv<=0||!Number.isInteger(vv)||vv<1||!["active","inactive"].includes(status.trim().toLowerCase())){alert("Certaines valeurs sont invalides. Vérifie les champs et le statut.");return;}
+    try{await savePlan(row.id,{name:n.trim(),price_fcfa:pv,duration_days:dv,data_limit_gb:gv,device_limit:vv,status:status.trim().toLowerCase(),description:description.trim()||null});}
+    catch(err){message($("appMsg"),"Modification impossible : "+err.message,"error");}
+   };
+   const toggle=document.createElement("button");toggle.className="btn small";toggle.style.marginLeft="6px";toggle.style.background=row.status==="active"?"#fee2e2":"#dcfce7";toggle.style.color=row.status==="active"?"#991b1b":"#166534";toggle.textContent=row.status==="active"?"Désactiver":"Activer";
+   toggle.onclick=async()=>{if(!confirm((row.status==="active"?"Désactiver":"Activer")+" le forfait "+row.name+" ?"))return;try{await savePlan(row.id,{status:row.status==="active"?"inactive":"active"});}catch(err){message($("appMsg"),"Changement impossible : "+err.message,"error");}};
+   td.append(edit,toggle);tr.appendChild(td);tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);wrap.appendChild(table);box.appendChild(wrap);
+  const hint=document.createElement("p");hint.className="muted small";hint.textContent=rows.length+" forfait(s) affiché(s). Pour conserver l’historique des ventes, un forfait doit être désactivé plutôt que supprimé.";box.appendChild(hint);
+  area.replaceChildren(box);
+ }catch(e){area.textContent="Impossible de charger les forfaits : "+e.message;}
+}
 async function loadTable(table,label){
  if(table==="customers"){await loadCustomers();return;}
  if(table==="resellers"){await loadResellers();return;}
+ if(table==="plans"){await loadPlans();return;}
  $("tableTitle").textContent=label;$("tableHint").textContent="Consultation des données — accès administrateur.";
  $("tableArea").textContent="Chargement…";
  try{
