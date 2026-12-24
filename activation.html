@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>Activation client — FIRESTYLE VPN</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#172033;background:#f3f5f9}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column}
+header{background:#101827;color:#fff;padding:19px 22px;text-align:center;font-weight:850;letter-spacing:.08em}
+header span{color:#f59e0b}
+main{width:min(100% - 28px,510px);margin:42px auto;flex:1}
+.card{background:#fff;border:1px solid #e5eaf1;border-radius:18px;padding:24px;box-shadow:0 8px 28px #0f172a0b}
+h1{font-size:27px;margin:0 0 8px}.muted{color:#64748b;line-height:1.55}
+label{display:block;font-size:14px;font-weight:650;margin-top:16px}
+input{display:block;width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:10px;margin-top:7px;font:inherit}
+input:focus{outline:2px solid #f59e0b;border-color:#f59e0b}
+button{width:100%;border:0;border-radius:10px;padding:14px;background:#f59e0b;color:#111827;font-weight:800;font-size:15px;margin-top:22px;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.notice{display:none;padding:13px;border-radius:10px;margin-top:17px;line-height:1.5;overflow-wrap:anywhere}
+.notice.show{display:block}.error{background:#fef2f2;color:#991b1b}.success{background:#ecfdf5;color:#065f46}
+.small{font-size:12px}.device{font-family:monospace;font-size:11px;overflow-wrap:anywhere;color:#64748b;margin-top:14px}
+footer{text-align:center;color:#94a3b8;font-size:12px;padding:20px}
+</style>
+</head>
+<body>
+<header>FIRESTYLE <span>VPN</span></header>
+<main>
+<section class="card">
+<h1>Activer mon abonnement</h1>
+<p class="muted">Saisissez votre code d’activation et vos informations pour créer votre compte FIRESTYLE VPN.</p>
+<form id="activationForm">
+<label for="code">Code d’activation *</label>
+<input id="code" name="code" required maxlength="100" placeholder="FS-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters">
+<label for="name">Nom complet *</label>
+<input id="name" name="name" required maxlength="150" placeholder="Votre nom complet" autocomplete="name">
+<label for="phone">Téléphone (facultatif)</label>
+<input id="phone" name="phone" type="tel" maxlength="30" placeholder="Votre numéro de téléphone" autocomplete="tel">
+<button id="submitBtn" type="submit">Activer mon compte</button>
+</form>
+<div id="result" class="notice" role="status" aria-live="polite"></div>
+<div class="device">Identifiant d’installation : <span id="deviceLabel"></span></div>
+<p class="muted small">Pour le moment, cette page est une première interface web de test. L’application Android devra ensuite transmettre son propre identifiant d’installation.</p>
+</section>
+</main>
+<footer>© FIRESTYLE VPN</footer>
+<script>
+const SUPABASE_URL = "https://eiybltduxbyflkezquha.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_benOvMsxv_NDzLuBZBl_Xg_NsU53iN5";
+const DEVICE_KEY = "firestyle_installation_id_v1";
+function getDeviceId(){
+  let id = localStorage.getItem(DEVICE_KEY);
+  if(!id){
+    id = (crypto.randomUUID ? crypto.randomUUID() : "fs-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
+    localStorage.setItem(DEVICE_KEY,id);
+  }
+  return id;
+}
+const deviceId = getDeviceId();
+document.getElementById("deviceLabel").textContent = deviceId;
+const form = document.getElementById("activationForm");
+const button = document.getElementById("submitBtn");
+const result = document.getElementById("result");
+function showResult(message,type){
+  result.textContent = message;
+  result.className = "notice show " + type;
+}
+form.addEventListener("submit",async event=>{
+  event.preventDefault();
+  button.disabled = true;
+  button.textContent = "Vérification en cours…";
+  result.className = "notice";
+  try{
+    const payload = {
+      p_code: document.getElementById("code").value.trim().toUpperCase(),
+      p_name: document.getElementById("name").value.trim(),
+      p_phone: document.getElementById("phone").value.trim() || null,
+      p_device_id: deviceId
+    };
+    const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/activate_customer",{
+      method:"POST",
+      headers:{
+        "apikey":SUPABASE_ANON_KEY,
+        "Authorization":"Bearer " + SUPABASE_ANON_KEY,
+        "Content-Type":"application/json"
+      },
+      body:JSON.stringify(payload)
+    });
+    const data = await response.json().catch(()=>null);
+    if(!response.ok){
+      throw new Error(data?.message || data?.hint || data?.details || "Le serveur n’a pas pu traiter l’activation.");
+    }
+    if(!data || data.success !== true){
+      showResult(data?.message || "Activation impossible. Vérifiez votre code.", "error");
+      return;
+    }
+    const expiry = data.expires_at ? new Date(data.expires_at).toLocaleString("fr-FR") : "non précisée";
+    showResult("Félicitations ! Votre compte FIRESTYLE VPN est activé.\nForfait : " + (data.plan_name || "attribué") + "\nExpiration : " + expiry + "\nConservez votre identifiant d’installation : " + deviceId, "success");
+    form.reset();
+  }catch(error){
+    showResult(error.message || "Une erreur est survenue. Réessayez.", "error");
+  }finally{
+    button.disabled = false;
+    button.textContent = "Activer mon compte";
+  }
+});
+</script>
+</body>
+</html>
