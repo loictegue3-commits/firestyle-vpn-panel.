@@ -318,6 +318,7 @@ async function loadActivationCodes(){
     const copy=document.createElement("button");copy.type="button";copy.className="btn secondary";copy.textContent="Copier les codes";
     copy.onclick=async()=>{try{await navigator.clipboard.writeText(areaCodes.value);copy.textContent="Copié !";}catch{areaCodes.select();document.execCommand("copy");copy.textContent="Copié !";}};resultBox.appendChild(copy);
     form.appendChild(resultBox);await loadCounts();await loadActivationCodes();
+    const refreshedForm=$("tableArea").querySelector("form");if(refreshedForm)refreshedForm.appendChild(resultBox);
     const info=document.createElement("div");info.className="notice success";info.textContent="Les codes ont été enregistrés. Pour les consulter, utilise la liste ci-dessous. Le texte en clair ne pourra plus être récupéré après avoir quitté cette page.";area.prepend(info);
    }catch(err){message($("appMsg"),"Génération impossible : "+err.message,"error");}
    finally{submit.disabled=false;submit.textContent="Générer les codes";}
