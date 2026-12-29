@@ -38,7 +38,7 @@ const TABLES = [
  ["customers","Clients"],["resellers","Revendeurs"],["plans","Forfaits"],
  ["subscriptions","Abonnements"],["activation_codes","Codes d’activation"],
  ["credit_transactions","Transactions de crédits"],["vpn_servers","Serveurs VPN"],
- ["connection_logs","Historique des connexions"],["profiles","Profils"],["vpn_configurations","Configurations VLESS"]
+ ["connection_logs","Historique des connexions"],["profiles","Profils"],["vpn_configurations","Configurations VLESS"],["customer_vpn_assignments","Attributions VLESS"]
 ];
 const HIDDEN_FIELDS = /password|secret|private|token|key|config|credential/i;
 let session = null, selectedTable = "customers";
@@ -407,8 +407,83 @@ async function loadVlessConfigurations(){
  }catch(e){area.textContent="Impossible de charger les configurations : "+e.message;}
 }
 
+
+async function loadCustomerVpnAssignments(){
+ $("tableTitle").textContent="Attributions VLESS";
+ $("tableHint").textContent="Associez une configuration VLESS à un client. Les URI restent cachées dans ce module.";
+ const area=$("tableArea");area.textContent="Chargement…";
+ try{
+  const [customersRes,configsRes,assignmentsRes]=await Promise.all([
+   api("/rest/v1/customers?select=id,name,phone,device_id,status&order=name.asc&limit=500",session.access_token),
+   api("/rest/v1/vpn_configurations?select=id,name,status&order=name.asc&limit=200",session.access_token),
+   api("/rest/v1/customer_vpn_assignments?select=id,customer_id,configuration_id,status,created_at,updated_at&order=created_at.desc&limit=500",session.access_token)
+  ]);
+  const customers=Array.isArray(customersRes.data)?customersRes.data:[];
+  const configs=Array.isArray(configsRes.data)?configsRes.data:[];
+  const assignments=Array.isArray(assignmentsRes.data)?assignmentsRes.data:[];
+  const customerMap=new Map(customers.map(c=>[c.id,c]));
+  const configMap=new Map(configs.map(c=>[c.id,c]));
+  const box=document.createElement("div");
+  const form=document.createElement("form");form.className="panel";form.style.marginBottom="16px";form.style.boxShadow="none";form.style.background="#f8fafc";
+  const title=document.createElement("h3");title.textContent="Attribuer une configuration à un client";title.style.marginTop="0";form.appendChild(title);
+  const fields=document.createElement("div");fields.className="row";
+  function selectField(label,items,placeholder){
+   const wrap=document.createElement("label");wrap.className="small";wrap.style.flex="1 1 240px";wrap.textContent=label;
+   const sel=document.createElement("select");sel.className="field";sel.required=true;
+   const empty=document.createElement("option");empty.value="";empty.textContent=placeholder;sel.appendChild(empty);
+   items.forEach(item=>{const opt=document.createElement("option");opt.value=item.id;opt.textContent=item.label;sel.appendChild(opt);});
+   wrap.appendChild(sel);return {wrap,sel};
+  }
+  const customerField=selectField("Client *",customers.map(c=>({id:c.id,label:c.name+(c.phone?" — "+c.phone:"")+(c.device_id?" — "+c.device_id:"")})),"Choisir un client");
+  const configField=selectField("Configuration VLESS *",configs.filter(c=>c.status==="active").map(c=>({id:c.id,label:c.name})),"Choisir une configuration active");
+  fields.append(customerField.wrap,configField.wrap);form.appendChild(fields);
+  const actions=document.createElement("div");actions.className="row";actions.style.marginTop="12px";
+  const save=document.createElement("button");save.className="btn";save.type="submit";save.textContent="Enregistrer l’attribution";actions.appendChild(save);form.appendChild(actions);
+  form.onsubmit=async e=>{
+   e.preventDefault();
+   if(!customerField.sel.value||!configField.sel.value)return;
+   save.disabled=true;
+   try{
+    const existing=await api("/rest/v1/customer_vpn_assignments?customer_id=eq."+encodeURIComponent(customerField.sel.value)+"&select=id&limit=1",session.access_token);
+    const current=Array.isArray(existing.data)?existing.data[0]:null;
+    const payload={customer_id:customerField.sel.value,configuration_id:configField.sel.value,status:"active",updated_at:new Date().toISOString()};
+    if(current){
+     await api("/rest/v1/customer_vpn_assignments?id=eq."+encodeURIComponent(current.id),session.access_token,{method:"PATCH",headers:{"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify(payload)});
+    }else{
+     await api("/rest/v1/customer_vpn_assignments",session.access_token,{method:"POST",headers:{"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify(payload)});
+    }
+    await loadCustomerVpnAssignments();message($("appMsg"),"Attribution VLESS enregistrée.","success");
+   }catch(err){message($("appMsg"),"Attribution impossible : "+err.message,"error");}
+   finally{save.disabled=false;}
+  };
+  box.appendChild(form);
+  if(!customers.length){const p=document.createElement("p");p.className="notice";p.textContent="Aucun client n’est encore enregistré.";box.appendChild(p);}
+  if(!configs.some(c=>c.status==="active")){const p=document.createElement("p");p.className="notice";p.textContent="Aucune configuration VLESS active. Activez d’abord une configuration dans le module Configurations VLESS.";box.appendChild(p);}
+  const wrap=document.createElement("div");wrap.className="tablewrap";
+  const table=document.createElement("table"),thead=document.createElement("thead"),head=document.createElement("tr");
+  ["Client","Identifiant appareil","Configuration","Statut","Attribuée le","Actions"].forEach(v=>{const th=document.createElement("th");th.textContent=v;head.appendChild(th);});thead.appendChild(head);table.appendChild(thead);
+  const tbody=document.createElement("tbody");
+  assignments.forEach(row=>{
+   const customer=customerMap.get(row.customer_id),config=configMap.get(row.configuration_id);
+   const tr=document.createElement("tr");
+   [customer?.name||"Client introuvable",customer?.device_id||"—",config?.name||"Configuration introuvable",row.status,row.created_at?new Date(row.created_at).toLocaleString():"—"].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td);});
+   const td=document.createElement("td");td.style.whiteSpace="normal";
+   const toggle=document.createElement("button");toggle.className="btn secondary small";toggle.textContent=row.status==="active"?"Désactiver":"Activer";
+   toggle.onclick=async()=>{try{await api("/rest/v1/customer_vpn_assignments?id=eq."+encodeURIComponent(row.id),session.access_token,{method:"PATCH",headers:{"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({status:row.status==="active"?"inactive":"active",updated_at:new Date().toISOString()})});await loadCustomerVpnAssignments();message($("appMsg"),"Statut de l’attribution modifié.","success");}catch(err){message($("appMsg"),"Modification impossible : "+err.message,"error");}};
+   const del=document.createElement("button");del.className="btn small";del.style.marginLeft="6px";del.style.background="#fee2e2";del.style.color="#991b1b";del.textContent="Retirer";
+   del.onclick=async()=>{if(!confirm("Retirer cette attribution VLESS ?"))return;try{await api("/rest/v1/customer_vpn_assignments?id=eq."+encodeURIComponent(row.id),session.access_token,{method:"DELETE"});await loadCustomerVpnAssignments();message($("appMsg"),"Attribution retirée.","success");}catch(err){message($("appMsg"),"Suppression impossible : "+err.message,"error");}};
+   td.append(toggle,del);tr.appendChild(td);tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);wrap.appendChild(table);box.appendChild(wrap);
+  if(!assignments.length){const p=document.createElement("p");p.className="muted";p.textContent="Aucune attribution VLESS pour le moment.";box.appendChild(p);}
+  const hint=document.createElement("p");hint.className="muted small";hint.textContent=assignments.length+" attribution(s) affichée(s). Aucune URI VLESS n’est chargée ou affichée ici.";box.appendChild(hint);
+  area.replaceChildren(box);
+ }catch(e){area.textContent="Impossible de charger les attributions : "+e.message;}
+}
+
 async function loadTable(table,label){
  if(table==="vpn_configurations"){await loadVlessConfigurations();return;}
+ if(table==="customer_vpn_assignments"){await loadCustomerVpnAssignments();return;}
  if(table==="customers"){await loadCustomers();return;}
  if(table==="resellers"){await loadResellers();return;}
  if(table==="plans"){await loadPlans();return;}
