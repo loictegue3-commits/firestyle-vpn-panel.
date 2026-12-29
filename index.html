@@ -38,7 +38,7 @@ const TABLES = [
  ["customers","Clients"],["resellers","Revendeurs"],["plans","Forfaits"],
  ["subscriptions","Abonnements"],["activation_codes","Codes d’activation"],
  ["credit_transactions","Transactions de crédits"],["vpn_servers","Serveurs VPN"],
- ["connection_logs","Historique des connexions"],["profiles","Profils"]
+ ["connection_logs","Historique des connexions"],["profiles","Profils"],["vpn_configurations","Configurations VLESS"]
 ];
 const HIDDEN_FIELDS = /password|secret|private|token|key|config|credential/i;
 let session = null, selectedTable = "customers";
@@ -344,7 +344,71 @@ async function loadActivationCodes(){
  }catch(e){area.textContent="Impossible de charger les codes : "+e.message;}
 }
 
+
+async function loadVlessConfigurations(){
+ $("tableTitle").textContent="Configurations VLESS";
+ $("tableHint").textContent="Ajoutez et gérez les URI VLESS. Les URI complètes restent visibles uniquement dans cet espace administrateur.";
+ const area=$("tableArea");area.textContent="Chargement…";
+ try{
+  const r=await api("/rest/v1/vpn_configurations?select=id,name,protocol,configuration_uri,description,status,created_at,updated_at&order=created_at.desc&limit=200",session.access_token);
+  const rows=Array.isArray(r.data)?r.data:[];
+  const box=document.createElement("div");
+  const form=document.createElement("form");form.className="panel";form.style.marginBottom="16px";form.style.boxShadow="none";form.style.background="#f8fafc";
+  let editingId=null;
+  const heading=document.createElement("h3");heading.textContent="Ajouter une configuration";heading.style.marginTop="0";form.appendChild(heading);
+  const name=makeField("Nom *","text","name");name.input.required=true;name.input.placeholder="Ex. VLESS France";
+  const protocol=makeField("Protocole","text","protocol","VLESS");protocol.input.readOnly=true;
+  const desc=makeField("Description","text","description");desc.input.placeholder="Localisation, opérateur, notes…";
+  const uriLabel=document.createElement("label");uriLabel.className="small";uriLabel.textContent="Lien VLESS *";uriLabel.style.display="block";uriLabel.style.marginTop="12px";
+  const uri=document.createElement("textarea");uri.className="field";uri.rows=4;uri.required=true;uri.placeholder="vless://…";uri.autocomplete="off";uriLabel.appendChild(uri);
+  const statusWrap=document.createElement("label");statusWrap.className="small";statusWrap.textContent="Statut";statusWrap.style.display="block";statusWrap.style.marginTop="10px";
+  const status=document.createElement("select");status.className="field";["active","inactive"].forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v==="active"?"Actif":"Inactif";status.appendChild(o);});statusWrap.appendChild(status);
+  const fields=document.createElement("div");fields.className="row";fields.append(name.wrap,protocol.wrap,desc.wrap);form.append(fields,uriLabel,statusWrap);
+  const actions=document.createElement("div");actions.className="row";actions.style.marginTop="12px";
+  const submit=document.createElement("button");submit.className="btn";submit.type="submit";submit.textContent="Enregistrer";actions.appendChild(submit);
+  const cancel=document.createElement("button");cancel.className="btn secondary";cancel.type="button";cancel.textContent="Annuler la modification";cancel.classList.add("hidden");actions.appendChild(cancel);form.appendChild(actions);
+  function resetForm(){editingId=null;form.reset();protocol.input.value="VLESS";status.value="active";heading.textContent="Ajouter une configuration";submit.textContent="Enregistrer";cancel.classList.add("hidden");}
+  cancel.onclick=resetForm;
+  form.onsubmit=async e=>{
+   e.preventDefault();
+   const n=name.input.value.trim(),link=uri.value.trim();
+   if(!n){alert("Le nom est obligatoire.");return;}
+   if(!/^vless:\/\//i.test(link)){alert("Le lien doit commencer par vless://");return;}
+   submit.disabled=true;
+   try{
+    const payload={name:n,protocol:"VLESS",configuration_uri:link,description:desc.input.value.trim()||null,status:status.value,updated_at:new Date().toISOString()};
+    const path="/rest/v1/vpn_configurations"+(editingId?"?id=eq."+encodeURIComponent(editingId):"");
+    await api(path,session.access_token,{method:editingId?"PATCH":"POST",headers:{"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify(payload)});
+    resetForm();await loadVlessConfigurations();message($("appMsg"),"Configuration VLESS enregistrée.","success");
+   }catch(err){message($("appMsg"),"Enregistrement impossible : "+err.message,"error");}
+   finally{submit.disabled=false;}
+  };
+  box.appendChild(form);
+  if(!rows.length){const p=document.createElement("p");p.className="muted";p.textContent="Aucune configuration VLESS enregistrée.";box.appendChild(p);area.replaceChildren(box);return;}
+  const wrap=document.createElement("div");wrap.className="tablewrap";
+  const table=document.createElement("table"),thead=document.createElement("thead"),head=document.createElement("tr");
+  ["Nom","Protocole","Description","Lien","Statut","Créée le","Actions"].forEach(v=>{const th=document.createElement("th");th.textContent=v;head.appendChild(th);});thead.appendChild(head);table.appendChild(thead);
+  const tbody=document.createElement("tbody");
+  rows.forEach(row=>{
+   const tr=document.createElement("tr");
+   [row.name,row.protocol,row.description||"—","vless://••••••••",row.status,row.created_at?new Date(row.created_at).toLocaleString():"—"].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td);});
+   const td=document.createElement("td");td.style.whiteSpace="normal";
+   const edit=document.createElement("button");edit.className="btn secondary small";edit.textContent="Modifier";
+   edit.onclick=()=>{editingId=row.id;name.input.value=row.name;desc.input.value=row.description||"";uri.value=row.configuration_uri;status.value=row.status;heading.textContent="Modifier la configuration";submit.textContent="Enregistrer les modifications";cancel.classList.remove("hidden");form.scrollIntoView({behavior:"smooth",block:"start"});};
+   const toggle=document.createElement("button");toggle.className="btn small";toggle.style.marginLeft="5px";toggle.textContent=row.status==="active"?"Désactiver":"Activer";
+   toggle.onclick=async()=>{try{await api("/rest/v1/vpn_configurations?id=eq."+encodeURIComponent(row.id),session.access_token,{method:"PATCH",headers:{"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({status:row.status==="active"?"inactive":"active",updated_at:new Date().toISOString()})});await loadVlessConfigurations();}catch(err){message($("appMsg"),"Changement impossible : "+err.message,"error");}};
+   const del=document.createElement("button");del.className="btn small";del.style.marginLeft="5px";del.style.background="#fee2e2";del.style.color="#991b1b";del.textContent="Supprimer";
+   del.onclick=async()=>{if(!confirm("Supprimer définitivement « "+row.name+" » ?"))return;try{await api("/rest/v1/vpn_configurations?id=eq."+encodeURIComponent(row.id),session.access_token,{method:"DELETE"});await loadVlessConfigurations();message($("appMsg"),"Configuration supprimée.","success");}catch(err){message($("appMsg"),"Suppression impossible : "+err.message,"error");}};
+   td.append(edit,toggle,del);tr.appendChild(td);tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);wrap.appendChild(table);box.appendChild(wrap);
+  const hint=document.createElement("p");hint.className="muted small";hint.textContent=rows.length+" configuration(s) affichée(s), maximum 200. Les liens complets ne sont pas affichés dans la liste.";box.appendChild(hint);
+  area.replaceChildren(box);
+ }catch(e){area.textContent="Impossible de charger les configurations : "+e.message;}
+}
+
 async function loadTable(table,label){
+ if(table==="vpn_configurations"){await loadVlessConfigurations();return;}
  if(table==="customers"){await loadCustomers();return;}
  if(table==="resellers"){await loadResellers();return;}
  if(table==="plans"){await loadPlans();return;}
